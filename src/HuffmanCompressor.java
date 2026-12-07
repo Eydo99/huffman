@@ -2,8 +2,10 @@ import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.PriorityQueue;
 
 public class HuffmanCompressor {
 
@@ -12,7 +14,7 @@ public class HuffmanCompressor {
         if(n<=0) throw new IllegalArgumentException("Group size must be positive");
 
         //create the dictionary that will store the frequencies for each group
-        HashMap<ByteGroup,Long> groupsFrequency=new HashMap<>();
+        HashMap<ByteGroup,Long> groupsFrequencies=new HashMap<>();
 
         //create the buffer that will store the stream
         byte[] buffer=new byte[n];
@@ -27,9 +29,31 @@ public class HuffmanCompressor {
                 ByteGroup currentByteGroup=new ByteGroup(buffer,count);
 
                 //add the group to the dict
-                groupsFrequency.merge(currentByteGroup,1L,Long::sum);
+                groupsFrequencies.merge(currentByteGroup,1L,Long::sum);
             }
         }
-        return groupsFrequency;
+        return groupsFrequencies;
+    }
+
+    public static HuffmanNode buildTree(Map<ByteGroup,Long> groupsFrequencies)
+    {
+        PriorityQueue<HuffmanNode> pq=new PriorityQueue<>(Comparator.comparingLong(HuffmanNode::getFrequency));
+
+        for(Map.Entry<ByteGroup, Long> entry: groupsFrequencies.entrySet())
+        {
+            ByteGroup group=entry.getKey();
+            long frequency=entry.getValue();
+
+            pq.add(new HuffmanNode(group,frequency,null,null));
+        }
+
+        while (pq.size()>1)
+        {
+            HuffmanNode left=pq.poll();
+            HuffmanNode right=pq.poll();
+            pq.add(new HuffmanNode(null, left.getFrequency()+ right.getFrequency(),left,right));
+        }
+
+        return pq.poll();
     }
 }
