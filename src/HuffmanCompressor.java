@@ -1,7 +1,4 @@
-import java.io.BufferedInputStream;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
+import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
@@ -12,7 +9,7 @@ import java.util.PriorityQueue;
 public class HuffmanCompressor {
 
     //read a file,count different byte groups in it and return frequency for each group
-    public static Map<ByteGroup,Long> countFrequencies(Path path,int n) throws IOException
+    private  Map<ByteGroup,Long> countFrequencies(Path path,int n) throws IOException
     {
         if(n<=0) throw new IllegalArgumentException("Group size must be positive");
 
@@ -39,7 +36,7 @@ public class HuffmanCompressor {
     }
 
     //take the frequency for each group,build the prefix code Tree and return its root
-    public static HuffmanNode buildTree(Map<ByteGroup,Long> groupsFrequencies)
+    private HuffmanNode buildTree(Map<ByteGroup,Long> groupsFrequencies)
     {
 
         //pq is used for the minimum frequencies extractions and insertions
@@ -69,8 +66,8 @@ public class HuffmanCompressor {
         return pq.poll();
     }
 
-    //use the prefixCode tree to buil the prefix codes for each group
-    public Map<ByteGroup,String> buildCodeWordsTable(HuffmanNode root)
+    //use the prefixCode tree to build the prefix codes for each group
+    private Map<ByteGroup,String> buildCodeWordsTable(HuffmanNode root)
     {
         Map<ByteGroup,String> codes=new HashMap<>();
 
@@ -97,5 +94,90 @@ public class HuffmanCompressor {
 
         //traverse right with added code 1
         collectCodes(node.getRight(),path+"1",codes);
+    }
+
+
+    //take the input file and the groups length and write the compressed file in the output path
+    public void compress(Path input,Path output,int n) throws IOException
+    {
+
+        if(n<=0)
+            throw new IllegalArgumentException("Group size must be positive");
+
+        if (Files.exists(output) && Files.isSameFile(input, output)) {
+            throw new IOException("Input and output must be different files");
+        }
+
+        //get the size of the file
+        long originalLength=Files.size(input);
+
+        //build the frequency dict for each group
+        Map<ByteGroup,Long> groupsFrequencies=countFrequencies(input,n);
+
+        //build the prefixCode Tree from the frequency dict
+        HuffmanNode root=buildTree(groupsFrequencies);
+
+        //open the destination using Files and wrap it with bufferedOutputStream for efficiency and DataOutputStream
+        //for WriteLong and WriteInt
+        try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(output))))
+        {
+            //write the basic information header at start of file(12 byte)
+            //write the original file length
+            out.writeLong(originalLength);
+
+            //write the length of groups
+            out.writeInt(n);
+
+            //get an object from the bit writer
+            BitOutputStream bits=new BitOutputStream(out);
+
+            //the file is empty then no compression
+            if(root==null)
+                return;
+
+            //write the tree into the output file
+            HuffmanTreeIO.writeTree(root,bits,n,originalLength%n!=0);
+
+
+            //Build the code table
+            Map<ByteGroup,String> prefixCodes=buildCodeWordsTable(root);
+
+            //write the prefix code of each group in the correct order
+            writePayload(input,n,prefixCodes,bits);
+
+            //add zero padding at the very end if needed.
+            bits.finish();
+        }
+    }
+
+
+    //take the input file,group length,prefix codes,and the bit output stream and write the code for each byte group into the output file
+    private void writePayload(Path input,int n,Map<ByteGroup,String> prefixCodes,BitOutputStream bits) throws IOException
+    {
+        //Open a new BufferedInputStream on input
+        try(BufferedInputStream source=new BufferedInputStream((Files.newInputStream(input))))
+        {
+            byte[] buffer=new byte[n];
+            int count;
+
+            //continue until the file is completely read
+            while ((count=source.readNBytes(buffer,0,buffer.length))>0)
+            {
+
+                //create a new byte group object using the buffer and count
+                ByteGroup currentByteGroup=new ByteGroup(buffer,count);
+
+                //get the prefix code for that group
+                String prefixCode=prefixCodes.get((currentByteGroup));
+
+                //write each character of the code as a bit
+                for(int i=0;i<prefixCode.length();i++)
+                {
+                    int bit= prefixCode.charAt(i)-'0';
+                    bits.writeBit(bit);
+                }
+            }
+
+        }
     }
 }

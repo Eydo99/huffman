@@ -1,3 +1,4 @@
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 
@@ -36,5 +37,28 @@ public class BitInputStream {
 
         //shift the desired bit into the rightmost position and & 1 keeps only that bit.
         return (this.currentByte>>bitsRemaining) & 1;
+    }
+
+    //read a whole byte from the input stream
+    public int readByte() throws IOException
+    {
+        //variable to store the bits being read
+        int value=0;
+
+        for(int i=0;i<8;i++)
+        {
+            //read the byte bit by bit
+            int bit=readBit();
+
+            //it couldn't read a whole byte
+            if(bit ==-1)
+                throw new EOFException();
+
+            //collect that bit with previous ones
+            value=(value<<1)|bit;
+        }
+
+        //return the whole byte
+        return value;
     }
 }

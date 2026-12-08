@@ -29,4 +29,8 @@ public class ByteGroup {
         return Arrays.hashCode(this.bytes);
     }
 
+    //return copy of bytes inside the array
+    public byte[] getBytes() {
+        return Arrays.copyOf(this.bytes,bytes.length);
+    }
 }

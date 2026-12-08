@@ -56,4 +56,17 @@ public class BitOutputStream {
         this.currentByte=0;
         this.bitCount=0;
     }
+
+    //write a whole byte into the output stream
+    public void writeByte(int value) throws IOException {
+
+        for(int position=7;position>=0;position--)
+        {
+            //read each bit of the value in the correct order
+            int currentBit=(value >>> position) & 1;
+
+            //write that bit
+            writeBit(currentBit);
+        }
+    }
 }
