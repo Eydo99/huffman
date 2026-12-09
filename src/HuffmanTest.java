@@ -29,6 +29,40 @@ public class HuffmanTest {
             }
 
             System.out.println("Payload order: PASS");
+
+            testDecompression();
+        }
+    }
+
+    private static void testDecompression() throws IOException {
+        testRoundTrip("Short final group", new byte[]{'A', 'B', 'A', 'B', 'A'}, 2);
+        testRoundTrip("Single-leaf tree", new byte[]{'A', 'B', 'A', 'B', 'A', 'B'}, 2);
+        testRoundTrip("Empty file", new byte[0], 2);
+    }
+
+    private static void testRoundTrip(String name, byte[] data, int n)
+            throws IOException {
+        Path dir = Files.createTempDirectory("huffman-round-trip");
+        Path original = dir.resolve("original.bin");
+        Path archive = dir.resolve("compressed.hc");
+        Path restored = dir.resolve("restored.bin");
+
+        try {
+            Files.write(original, data);
+            new HuffmanCompressor().compress(original, archive, n);
+            new HuffmanDecompressor().decompress(archive, restored);
+
+            long mismatch = Files.mismatch(original, restored);
+            if (mismatch != -1) {
+                throw new AssertionError(name + " differs at byte " + mismatch);
+            }
+
+            System.out.println(name + ": PASS");
+        } finally {
+            Files.deleteIfExists(restored);
+            Files.deleteIfExists(archive);
+            Files.deleteIfExists(original);
+            Files.deleteIfExists(dir);
         }
     }
 }
