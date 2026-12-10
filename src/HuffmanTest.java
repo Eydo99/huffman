@@ -10,7 +10,7 @@ public class HuffmanTest {
         Path archive = dir.resolve("input.hc");
 
         Files.write(input, new byte[]{'A', 'B', 'A', 'B', 'A'});
-        new HuffmanCompressor().compress(input, archive, 2);
+        HuffmanCompressor.compress(input, archive, 2);
 
         try (DataInputStream in = new DataInputStream(Files.newInputStream(archive))) {
             long originalLength = in.readLong();
@@ -49,8 +49,8 @@ public class HuffmanTest {
 
         try {
             Files.write(original, data);
-            new HuffmanCompressor().compress(original, archive, n);
-            new HuffmanDecompressor().decompress(archive, restored);
+            HuffmanCompressor.compress(original, archive, n);
+            HuffmanDecompressor.decompress(archive, restored);
 
             long mismatch = Files.mismatch(original, restored);
             if (mismatch != -1) {
