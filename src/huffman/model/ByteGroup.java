@@ -1,3 +1,5 @@
+package huffman.model;
+
 import java.util.Arrays;
 
 //lets the frequency map recognize the same sequence of bytes each time it appears in the file.

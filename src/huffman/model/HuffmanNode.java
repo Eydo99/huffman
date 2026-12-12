@@ -1,3 +1,5 @@
+package huffman.model;
+
 public class HuffmanNode {
     private final ByteGroup group;
     private final long frequency;

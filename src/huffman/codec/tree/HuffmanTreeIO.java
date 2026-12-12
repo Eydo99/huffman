@@ -1,6 +1,14 @@
+package huffman.codec.tree;
+
+import huffman.model.ByteGroup;
+import huffman.model.HuffmanNode;
+
+import huffman.bits.BitInputStream;
+import huffman.bits.BitOutputStream;
+
 import java.io.*;
 
-final class HuffmanTreeIO {
+public final class HuffmanTreeIO {
 
     //write the node and its subtree into the compressed file using tiny markers
     static void writeTree(HuffmanNode node,BitOutputStream bits,int n,boolean hasShorterGroup) throws IOException {
@@ -37,7 +45,7 @@ final class HuffmanTreeIO {
     }
 
     //read the tree in the same order as it was written and return the tree's shape and original bytegroup at each leaf
-    static HuffmanNode readTree(BitInputStream bits,int n,int shortLength) throws IOException
+    public static HuffmanNode readTree(BitInputStream bits,int n,int shortLength) throws IOException
     {
 
         //read the node marker

@@ -1,3 +1,13 @@
+package huffman.codec;
+
+import huffman.codec.canonical.CanonicalHuffmanCodec;
+import huffman.codec.tree.TreeHuffmanCodec;
+import huffman.model.ByteGroup;
+import huffman.model.CompressionPreparation;
+import huffman.model.HuffmanNode;
+
+import huffman.bits.BitOutputStream;
+
 import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -9,10 +19,28 @@ import java.util.PriorityQueue;
 public class HuffmanCompressor {
 
 
-    //take the input file and the groups length and write the compressed file in the output path
-    public static void compress(Path input,Path output,int n) throws IOException
-    {
+    private static final HuffmanCodec TREE_CODEC = new TreeHuffmanCodec();
+    private static final HuffmanCodec CANONICAL_CODEC = new CanonicalHuffmanCodec();
 
+    public static void canonicalCompress(Path input, Path output, int n) throws IOException {
+        CANONICAL_CODEC.compress(input, output, n);
+    }
+
+    public static void compress(Path input, Path output, int n) throws IOException {
+        TREE_CODEC.compress(input, output, n);
+    }
+
+    public static void writeHeader(DataOutputStream out, long originalLength, int n) throws IOException {
+        //write the basic information header at start of file(12 byte)
+        //write the original file length
+        out.writeLong(originalLength);
+
+        //write the length of groups
+        out.writeInt(n);
+    }
+
+    //check the original file length, group size,build the frequency dict,build the tree and return that original length and the tree
+    public static CompressionPreparation prepareCompression(Path input, Path output, int n) throws IOException {
         if(n<=0)
             throw new IllegalArgumentException("Group size must be positive");
 
@@ -29,41 +57,11 @@ public class HuffmanCompressor {
         //build the prefixCode Tree from the frequency dict
         HuffmanNode root=buildTree(groupsFrequencies);
 
-        //open the destination using Files and wrap it with bufferedOutputStream for efficiency and DataOutputStream
-        //for WriteLong and WriteInt
-        try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(output))))
-        {
-            //write the basic information header at start of file(12 byte)
-            //write the original file length
-            out.writeLong(originalLength);
-
-            //write the length of groups
-            out.writeInt(n);
-
-            //get an object from the bit writer
-            BitOutputStream bits=new BitOutputStream(out);
-
-            //the file is empty then no compression
-            if(root==null)
-                return;
-
-            //write the tree into the output file
-            HuffmanTreeIO.writeTree(root,bits,n,originalLength%n!=0);
-
-
-            //Build the code table
-            Map<ByteGroup,String> prefixCodes=buildCodeWordsTable(root);
-
-            //write the prefix code of each group in the correct order
-            writePayload(input,n,prefixCodes,bits);
-
-            //add zero padding at the very end if needed.
-            bits.finish();
-        }
+        return new CompressionPreparation(originalLength, root);
     }
 
     //read a file,count different byte groups in it and return frequency for each group
-    private static   Map<ByteGroup,Long> countFrequencies(Path path,int n) throws IOException
+    private static  Map<ByteGroup,Long> countFrequencies(Path path,int n) throws IOException
     {
         if(n<=0) throw new IllegalArgumentException("Group size must be positive");
 
@@ -120,39 +118,8 @@ public class HuffmanCompressor {
         return pq.poll();
     }
 
-    //use the prefixCode tree to build the prefix codes for each group
-    private static Map<ByteGroup,String> buildCodeWordsTable(HuffmanNode root)
-    {
-        Map<ByteGroup,String> codes=new HashMap<>();
-
-        //if no tree exists then no codes
-        if(root !=null)
-            collectCodes(root,"",codes);
-
-        //return the prefix code for each group
-        return codes;
-    }
-
-    //helper function to traverse the tree
-    private static void collectCodes(HuffmanNode node,String path,Map<ByteGroup,String> codes)
-    {
-        //if node is leaf,then add the group inside it and its prefix code
-        //if the tree is only the root,then its path will be just 0
-        if(node.getLeft()==null && node.getRight()==null) {
-            codes.put(node.getGroup(), path.isEmpty() ? "0" : path);
-            return;
-        }
-
-        //traverse left with added code 0
-        collectCodes(node.getLeft(),path+"0",codes);
-
-        //traverse right with added code 1
-        collectCodes(node.getRight(),path+"1",codes);
-    }
-
-
     //take the input file,group length,prefix codes,and the bit output stream and write the code for each byte group into the output file
-    private static void writePayload(Path input,int n,Map<ByteGroup,String> prefixCodes,BitOutputStream bits) throws IOException
+    public static void writePayload(Path input,int n,Map<ByteGroup,String> prefixCodes,BitOutputStream bits) throws IOException
     {
         //Open a new BufferedInputStream on input
         try(BufferedInputStream source=new BufferedInputStream((Files.newInputStream(input))))

@@ -1,3 +1,10 @@
+package huffman.codec.canonical;
+
+import huffman.model.ByteGroup;
+
+import huffman.bits.BitInputStream;
+import huffman.bits.BitOutputStream;
+
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.EOFException;
@@ -224,7 +231,7 @@ public class CanonicalCodebookIO {
     }
 
     //write the packed codelengths into the output file
-    static void writePackedLength(BitOutputStream bits,int length,int width) throws IOException {
+    public static void writePackedLength(BitOutputStream bits,int length,int width) throws IOException {
 
         //loop for each bit positon
         for(int position = width-1; position >=0; position--)
@@ -239,7 +246,7 @@ public class CanonicalCodebookIO {
     }
 
     //read the packed codelengths from the input file
-    static int readPackedLength(BitInputStream bits,int width) throws IOException {
+    public static int readPackedLength(BitInputStream bits,int width) throws IOException {
 
         //var to hold the read bits till now
         int length=0;
@@ -276,7 +283,7 @@ public class CanonicalCodebookIO {
     }
 
     //write a nonnegative BigInteger using one byte for small differences and more bytes for larger ones.
-    static void writeUnsignedVarInt(BigInteger value,DataOutputStream out) throws IOException {
+    public static void writeUnsignedVarInt(BigInteger value,DataOutputStream out) throws IOException {
 
         if(value.signum()<0)
             throw new IllegalArgumentException();
@@ -301,7 +308,7 @@ public class CanonicalCodebookIO {
 
 
     //read a nonnegative BigInteger from input file
-    static BigInteger readUnsignedVarInt(DataInputStream in) throws IOException {
+    public static BigInteger readUnsignedVarInt(DataInputStream in) throws IOException {
         return readUnsignedVarInt(in, Long.MAX_VALUE);
     }
 

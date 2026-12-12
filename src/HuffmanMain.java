@@ -1,9 +1,13 @@
+import huffman.codec.HuffmanCodec;
+import huffman.codec.tree.TreeHuffmanCodec;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.regex.Pattern;
 
 public class HuffmanMain {
+    private static final HuffmanCodec CODEC = new TreeHuffmanCodec();
 
     public static void main(String[] args) throws IOException {
 
@@ -79,7 +83,7 @@ public class HuffmanMain {
         long start=System.nanoTime();
 
         //compress the file
-        HuffmanCompressor.compress(inputFile,outputFile,n);
+        CODEC.compress(inputFile,outputFile,n);
 
         //record the elapsed time
         double elapsedMs=(System.nanoTime()-start)/1000000.0;
@@ -135,7 +139,7 @@ public class HuffmanMain {
         long start=System.nanoTime();
 
         //compress the file
-        HuffmanDecompressor.decompress(inputFile,outputFile);
+        CODEC.decompress(inputFile,outputFile);
 
         //record the elapsed time
         double elapsedMs=(System.nanoTime()-start)/1000000.0;
