@@ -1,6 +1,7 @@
 import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 
 public class HuffmanTest {
 
@@ -32,6 +33,36 @@ public class HuffmanTest {
 
             testDecompression();
         }
+
+        testCanonicalCodes();
+    }
+
+    private static void testCanonicalCodes() {
+        ByteGroup a = new ByteGroup(new byte[]{'A'}, 1);
+        ByteGroup b = new ByteGroup(new byte[]{'B'}, 1);
+        ByteGroup c = new ByteGroup(new byte[]{'C'}, 1);
+
+        HuffmanNode leafA = new HuffmanNode(a, 1L, null, null);
+        HuffmanNode leafB = new HuffmanNode(b, 2L, null, null);
+        HuffmanNode leafC = new HuffmanNode(c, 5L, null, null);
+        HuffmanNode parent = new HuffmanNode(null, 3L, leafB, leafA);
+        HuffmanNode root = new HuffmanNode(null, 8L, parent, leafC);
+
+        CanonicalHuffman canonical = new CanonicalHuffman();
+        checkCanonicalCodes("Canonical codes with a tie",
+                Map.of(a, "10", b, "11", c, "0"), canonical.buildCanonicalCodes(root));
+        checkCanonicalCodes("Canonical single leaf",
+                Map.of(a, "0"), canonical.buildCanonicalCodes(leafA));
+        checkCanonicalCodes("Canonical empty tree",
+                Map.of(), canonical.buildCanonicalCodes(null));
+    }
+
+    private static void checkCanonicalCodes(String name, Map<ByteGroup, String> expected,
+            Map<ByteGroup, String> actual) {
+        if (!expected.equals(actual)) {
+            throw new AssertionError(name + ": unexpected code table");
+        }
+        System.out.println(name + ": PASS");
     }
 
     private static void testDecompression() throws IOException {
