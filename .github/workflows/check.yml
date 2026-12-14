@@ -1,0 +1,39 @@
+name: Check my submission
+
+# Manual trigger: Actions tab -> "Check my submission" -> Run workflow -> choose what to check.
+# The checks find your jars in submissions/ by name: activity_<id>.jar and huffman_<id>.jar
+on:
+  workflow_dispatch:
+    inputs:
+      question:
+        description: "Which question to check"
+        type: choice
+        options:
+          - both
+          - q1-activity
+          - q2-huffman
+        default: both
+
+permissions:
+  contents: read
+
+jobs:
+  q1-activity:
+    if: ${{ inputs.question == 'both' || inputs.question == 'q1-activity' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Karim19Alaa/csed-cse321-submission-checker@v1
+        with:
+          assignment: asg2_activity # Assignment 2, Q1: weighted activity selection
+
+  q2-huffman:
+    if: ${{ inputs.question == 'both' || inputs.question == 'q2-huffman' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Karim19Alaa/csed-cse321-submission-checker@v1
+        with:
+          assignment: asg2_huffman # Assignment 2, Q2: Huffman compression

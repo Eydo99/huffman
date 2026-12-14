@@ -7,7 +7,6 @@ import huffman.codec.hybrid.HybridHuffmanCodec;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.regex.Pattern;
 
 public class HuffmanMain {
     private static final long MAX_HYBRID_GROUPS = 12000000L;
@@ -37,7 +36,7 @@ public class HuffmanMain {
                 compressionMode(args,ACADEMIC_ID);
             }
             case "d"->{
-                decompressionMode(args,ACADEMIC_ID);
+                decompressionMode(args);
             }
             default-> {
                 System.err.println("Invalid Mode");
@@ -110,7 +109,7 @@ public class HuffmanMain {
         }
     }
 
-    private static void decompressionMode(String[] args,String academicId) throws IOException {
+    private static void decompressionMode(String[] args) throws IOException {
         //the decompression command has 2 args:1-d 2-input file path
         if(args.length!=2) {
             System.err.println("The decompression mode needs just 1 extra arguments");
@@ -133,9 +132,6 @@ public class HuffmanMain {
 
         //remove the last 3 characters (.hc)
         String originalName = archiveName.substring(0, archiveName.length() - 3);
-
-        //remove the start of the name,the academic id,a dot,positive group size,another dot
-        originalName = originalName.replaceFirst("^" + Pattern.quote(academicId) + "\\.[1-9][0-9]*\\.", "");
 
         //build the output file in the same directory as the archive
         Path outputFile = inputFile.resolveSibling("extracted." + originalName);
