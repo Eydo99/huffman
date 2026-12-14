@@ -90,17 +90,10 @@ The standalone tree and canonical archives store the original byte count and \(n
     \item \textbf{Less work in the hybrid matcher.} For \(n=1\) and \(n=2\), I cache the prefix hashes so the matcher can reuse them when looking up, recording, and expiring positions. I fixed the flag-stream group size at one byte after profiling showed that trying five sizes spent time for a small reduction in the PDF archive.
 \end{itemize}
 
-\subsection{What I measured while optimizing}
-
-I timed the main compression stages to decide where to spend time. On the 497~MB sequence file at \(n=1\), after adding the array frequency counter, the counting pass took about 0.87 seconds and the payload pass took about 8.46 seconds in one profiled run. That led me to try packing whole codewords before writing the payload. In isolated tests on the same file, packed output reduced compression time from 7.14 to 6.27 seconds at \(n=2\) and from 9.91 to 6.73 seconds at \(n=3\). The \(n=3\) trial used more memory, so the speedup has a cost.
-
-The hybrid PDF case had a different bottleneck. At \(n=1\), most of the time went into finding matches, so I tried keeping the prefix hashes. In a five-run comparison on the lecture PDF, caching reduced median dictionary matching time from 293 to 189 milliseconds. In another isolated test, reading aligned blocks in the map-based frequency pass cut \(n=5\) compression on the 497~MB file from 30.05 to 26.67 seconds. Both changes produced byte-for-byte identical archives in those comparisons. These timings are from separate trials. The results tables below are from the final JAR.
-
-I also measured batching separately on the sequence file. At \(n=1\), the median encoding and payload output time fell from 7.86 seconds to 2.38 seconds, and the archives matched byte for byte. The decoder's output batching reduced the measured decompression time from 8.62 to 5.66 seconds at \(n=2\), and from 7.45 to 5.83 seconds at \(n=3\). At \(n=5\) the same decoder trial was slightly slower, so I did not see a speedup at every group size.
 
 \section{Correctness checks}
 
-I checked losslessness by comparing the original and recovered files byte for byte. The two inputs below passed at all five group sizes. I also checked empty inputs, inputs containing only one distinct group, short final groups, and a tiny file with \(n=2{,}147{,}483{,}647\). Single-symbol inputs get a one-bit code so the encoder has a code to emit even when the tree has only one leaf. For a larger test, the earlier packaged build recovered the 1.49~GB \texttt{gbbct10.seq} file at \(n=1\) through \(5\) under a 2~GiB Java heap.
+I checked losslessness by comparing the original and recovered files byte for byte. Both inputs below passed at \(n=1\) through \(10\). I also checked empty inputs, inputs containing only one distinct group, short final groups, and a tiny file with \(n=2{,}147{,}483{,}647\). Single-symbol inputs get a one-bit code so the encoder has a code to emit even when the tree has only one leaf.
 
 I also tested the packaged command line after deleting the original input. This checks that decompression relies on the archive itself. The commands used for the final measurements were:
 
@@ -111,7 +104,7 @@ java -jar huffman_23010312.jar d <absolute-archive-path>
 
 \section{Experiment}
 
-I tested the final JAR on the assignment's greedy algorithms lecture PDF (726,100 bytes) and the extracted \texttt{gbbct10\_old.seq} file (496,612,972 bytes). My downloaded copy of the assignment PDF input ends in \texttt{-2.pdf}. For these runs I used OpenJDK 25.0.2 with its default heap settings. Each row is one run. Round-trip time is the sum of the compression and decompression times printed by the program, excluding the byte comparison. The ratio includes the entire archive, including its headers and codebooks:
+I tested the final JAR on the assignment's greedy algorithms lecture PDF (726,100 bytes) and the extracted \texttt{gbbct10\_old.seq} file (496,612,972 bytes). For these runs I used OpenJDK 25.0.2 with its default heap settings. Each row is one run. Round-trip time is the sum of the compression and decompression times printed by the program, excluding the byte comparison. The ratio includes the entire archive, including its headers and codebooks:
 \[
     \text{Compression ratio (\%)} =
     100 \times \frac{\text{archive size in bytes}}{\text{original size in bytes}}.
@@ -130,6 +123,11 @@ A lower ratio means a smaller archive.
 3 & 717,427 & 98.81 & 0.925 & 0.333 & 1.258 \\
 4 & 722,347 & 99.48 & 0.760 & 0.337 & 1.097 \\
 5 & 695,068 & 95.73 & 0.596 & 0.329 & 0.926 \\
+6 & 693,904 & 95.57 & 0.676 & 0.381 & 1.057 \\
+7 & 687,227 & 94.65 & 0.625 & 0.280 & 0.905 \\
+8 & 687,009 & 94.62 & 0.499 & 0.289 & 0.788 \\
+9 & 696,651 & 95.94 & 0.544 & 0.304 & 0.848 \\
+10 & 707,575 & 97.45 & 0.437 & 0.250 & 0.687 \\
 \bottomrule
 \end{tabular}
 \caption{Greedy algorithms lecture PDF, hybrid codec.}
@@ -147,33 +145,15 @@ A lower ratio means a smaller archive.
 3 & 186,549,107 & 37.56 & 2.571 & 5.588 & 8.159 \\
 4 & 174,133,864 & 35.06 & 13.180 & 7.433 & 20.613 \\
 5 & 169,855,186 & \textbf{34.20} & 25.113 & 17.949 & 43.062 \\
+6 & 172,968,109 & 34.83 & 38.671 & 19.907 & 58.578 \\
+7 & 174,123,445 & 35.06 & 47.062 & 25.864 & 72.926 \\
+8 & 174,457,254 & 35.13 & 53.345 & 36.529 & 89.875 \\
+9 & 178,310,472 & 35.91 & 66.113 & 41.396 & 107.509 \\
+10 & 187,607,904 & 37.78 & 106.541 & 61.388 & 167.929 \\
 \bottomrule
 \end{tabular}
 \caption{Extracted \texttt{gbbct10\_old.seq}, canonical Huffman codec.}
 \end{table}
-
-\subsection{Extra experiments at \(n=10\) and \(n=11\)}
-
-I used the same JAR, files, and default heap settings for the two larger group sizes. The PDF ran through the hybrid codec, and the sequence file ran through canonical Huffman.
-
-\begin{table}[htbp]
-\centering
-\small
-\setlength{\tabcolsep}{5pt}
-\begin{tabular}{lrrrrrr}
-\toprule
-Input & \(n\) & Archive (bytes) & Ratio (\%) & Compress (s) & Decompress (s) & Total (s) \\
-\midrule
-PDF & 10 & 707,575 & 97.45 & 0.437 & 0.250 & 0.687 \\
-PDF & 11 & 705,882 & 97.22 & 0.431 & 0.252 & 0.684 \\
-SEQ & 10 & 187,607,904 & 37.78 & 106.541 & 61.388 & 167.929 \\
-SEQ & 11 & \multicolumn{5}{l}{Ran out of heap during code generation} \\
-\bottomrule
-\end{tabular}
-\caption{Extra runs with OpenJDK 25.0.2 and the default heap.}
-\end{table}
-
-Both PDF runs and the sequence run at \(n=10\) recovered the original bytes. The two larger PDF group sizes gave worse ratios than \(n=1\). On the sequence file, \(n=10\) took 167.929 seconds for the round trip and gave a larger archive than \(n=5\). At \(n=11\), Java ran out of heap while converting assigned canonical codes to binary strings, so there is no completed archive or round-trip time for that row. The read buffer stays small with block reads, but the map, tree, and code table still depend on the number of distinct groups in the whole file. An earlier \(n=10\) run with \texttt{-Xmx2g} also ran out of heap, at the tree-building stage.
 
 \section{Comparison with 7-Zip}
 
@@ -193,9 +173,9 @@ Lecture PDF & 1 & 73.46 & 509,537 & 70.17 & 0.051 \\
 \caption{Archive sizes, compression ratios, and 7-Zip compression times.}
 \end{table}
 
-For the PDF, \(n=1\) gave the smallest archive and the fastest round trip. With larger groups, dictionary matches must still start on group boundaries, so a repeat that starts between boundaries can be missed. Larger groups can also mean more distinct literals and a larger codebook. These are plausible reasons for the result, although I did not measure their individual contributions. The ratio is not monotonic: it gets worse through \(n=4\), then improves at \(n=5\).
+For the PDF, \(n=1\) gave the smallest archive and the fastest round trip. Among the additional sizes from \(n=6\) to \(9\), the smallest archive was at \(n=8\), with a ratio of 94.62\%. With larger groups, dictionary matches must still start on group boundaries, so a repeat that starts between boundaries can be missed. Larger groups can also mean more distinct literals and a larger codebook. These are plausible reasons for the result, although I did not measure their individual contributions.
 
-For the sequence file, the ratio improved from 50.67\% at \(n=1\) to 34.20\% at \(n=5\). Grouping several bytes lets Huffman assign codes to recurring combinations, and the large input can spread the cost of the codebook over many groups. The time results show a separate trade-off. At \(n=2\), the round trip took 7.735 seconds, the quickest on this file. At \(n=3\), it took 8.159 seconds and produced a smaller archive. At \(n=5\), the archive was smallest but the round trip took 43.062 seconds.
+For the sequence file, the ratio improved from 50.67\% at \(n=1\) to 34.20\% at \(n=5\). Grouping several bytes lets Huffman assign codes to recurring combinations, and the large input can spread the cost of the codebook over many groups. Beyond \(n=5\), the ratios rose from 34.83\% at \(n=6\) to 37.78\% at \(n=10\), and round-trip time rose from 58.578 to 167.929 seconds. At \(n=2\), the round trip took 7.735 seconds, the quickest on this file. At \(n=3\), it took 8.159 seconds and produced a smaller archive. At \(n=5\), the archive was smallest and the round trip took 43.062 seconds.
 
 7-Zip produced the smaller archive on both inputs. The gap was about 3.29 percentage points on the PDF and 10.17 on the sequence file. The sequence file follows the standalone Huffman path in my program, where each group is encoded independently once the codebook is built. A dictionary compressor such as the one used for the \texttt{.7z} archive can also represent a long repeated span with a distance and length, which helps explain why the gap was larger on the sequence file.
 
