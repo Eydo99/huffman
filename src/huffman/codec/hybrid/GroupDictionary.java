@@ -67,6 +67,22 @@ public class GroupDictionary {
         //How many whole groups do I need to cover at least four bytes?
         int minimumGroups=1+(MIN_MATCH_BYTES-1)/n;
 
+
+        //table to cache the hashes for small group sizes
+        int[] prefixHashes = null;
+
+        //caching works only with small hashes
+        if (n == 1 || n == 2) {
+
+            //every position gets its own slot
+            prefixHashes = new int[groups.size()];
+
+            //loop only visits positions with at least minimumGroups groups left
+            for (int i = 0;i<=groups.size()-minimumGroups;i++) {
+                prefixHashes[i]=prefixHash(groups,i,minimumGroups);
+            }
+        }
+
         //output list to store the encoded tokens
         List<Token> encodedTokens=new ArrayList<>();
 
@@ -80,7 +96,7 @@ public class GroupDictionary {
         while(position<groups.size())
         {
             //get the match for the current position
-            Match match = findBestMatch(groups, positionsByHash, position, windowSize, minimumGroups);
+            Match match = findBestMatch(groups, positionsByHash, position, windowSize, minimumGroups,prefixHashes);
 
             //store the start position to add all positions starting from it up to the offset of best length
             int startPosition = position;
@@ -108,8 +124,8 @@ public class GroupDictionary {
             //add every position just encoded to the lookup
             //remove every position outside the window from the map
             for (int i = startPosition; i < position; i++) {
-                rememberPosition(positionsByHash, groups, i, minimumGroups);
-                forgetPosition(positionsByHash, groups, i - windowSize, minimumGroups);
+                rememberPosition(positionsByHash, groups, i, minimumGroups,prefixHashes);
+                forgetPosition(positionsByHash, groups, i - windowSize, minimumGroups,prefixHashes);
 
             }
         }
@@ -120,14 +136,14 @@ public class GroupDictionary {
 
     //helper method that find the best candidate and the length to copy and wraps it in a match record
     private static Match findBestMatch(List<ByteGroup> groups, Map<Integer, ArrayDeque<Integer>> positionsByHash,
-                                       int position, int windowSize, int minimumGroups)
+                                       int position, int windowSize, int minimumGroups,int[] prefixHashes)
     {
         //at least minimum groups should remain to have a match otherwise it will be literal
         if(groups.size()-position<minimumGroups)
             return null;
 
         //get the hash for the current prefix
-        int prefixHash=prefixHash(groups,position,minimumGroups);
+        int prefixHash=prefixHashes==null?prefixHash(groups,position,minimumGroups):prefixHashes[position];
 
         //get the dequeue of earlier positions for that hash
         ArrayDeque<Integer> candidates=positionsByHash.get(prefixHash);
@@ -208,28 +224,28 @@ public class GroupDictionary {
     }
 
     //method that record earlier positions by their prefix hash.
-    private static void rememberPosition(Map<Integer, ArrayDeque<Integer>> positionsByHash, List<ByteGroup> groups, int position, int minimumGroups)
+    private static void rememberPosition(Map<Integer, ArrayDeque<Integer>> positionsByHash, List<ByteGroup> groups, int position, int minimumGroups,int[] prefixHashes)
     {
         //There aren’t enough groups left to form a prefix.
         if(groups.size()-position<minimumGroups)
             return;
 
         //compute the hash for that prefix
-        int hash=prefixHash(groups,position,minimumGroups);
+        int hash=prefixHashes==null?prefixHash(groups,position,minimumGroups):prefixHashes[position];
 
         //add the position to the front of its deque.computeIfAbsent creates the deque the first time a hash appears:
         positionsByHash.computeIfAbsent(hash, key -> new ArrayDeque<>()).addFirst(position);
     }
 
     //method that remove old positions from the hash map as the window moves
-    private static void forgetPosition(Map<Integer, ArrayDeque<Integer>> positionsByHash, List<ByteGroup> groups, int position, int minimumGroups)
+    private static void forgetPosition(Map<Integer, ArrayDeque<Integer>> positionsByHash, List<ByteGroup> groups, int position, int minimumGroups,int[] prefixHashes)
     {
         //There aren’t enough groups left to form a prefix or position is -ve.
         if(position<0||groups.size()-position<minimumGroups)
             return;
 
         //compute the hash for that prefix
-        int hash=prefixHash(groups,position,minimumGroups);
+        int hash=prefixHashes==null?prefixHash(groups,position,minimumGroups):prefixHashes[position];
 
         //get the dequeue of earlier positions for that hash
         ArrayDeque<Integer> candidates=positionsByHash.get(hash);

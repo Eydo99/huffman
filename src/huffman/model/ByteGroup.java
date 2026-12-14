@@ -12,6 +12,10 @@ public class ByteGroup {
         this.bytes= Arrays.copyOf(buffer,count);
     }
 
+    public ByteGroup(byte[] buffer, int offset, int count) {
+        this.bytes = Arrays.copyOfRange(buffer, offset, offset + count);
+    }
+
 
     //return true when both groups contain the same bytes in the same order and false otherwise.
     @Override

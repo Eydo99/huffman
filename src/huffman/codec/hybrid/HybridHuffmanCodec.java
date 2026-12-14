@@ -38,7 +38,7 @@ public class HybridHuffmanCodec implements HuffmanCodec {
         byte[] distanceBytes=DictionaryTokenIO.writeDistances(tokens);
 
         //compress the byte arrays
-        StreamCompression flags = chooseBestCompression(flagBytes, 1, 2, 3, 4, 5);
+        StreamCompression flags = chooseBestCompression(flagBytes, 1);
 
         //Each literal contains one original n-byte group with a possible short group at the end.
         StreamCompression literals = chooseBestCompression(literalBytes, n);

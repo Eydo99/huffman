@@ -106,7 +106,8 @@ public class HuffmanCompressor {
         HashMap<ByteGroup,Long> groupsFrequencies=new HashMap<>();
 
         //create the buffer that will store the stream
-        int bufferSize = (int) Math.min((long) n, Files.size(path));
+        int blockSize=Math.max(n,alignedBlockSize(n));
+        int bufferSize=(int) Math.min((long) blockSize,Files.size(path));
         byte[] buffer=new byte[bufferSize];
 
         try(var input=new BufferedInputStream(Files.newInputStream(path))) {
@@ -115,11 +116,21 @@ public class HuffmanCompressor {
             //continue until the file is completely read
             while ((count=input.readNBytes(buffer,0,buffer.length))>0)
             {
-                //copy the buffer contents into a new byteGroup object
-                ByteGroup currentByteGroup=new ByteGroup(buffer,count);
+                //read group by group
+                for (int start=0;start<count;) {
 
-                //add the group to the dict
-                groupsFrequencies.merge(currentByteGroup,1L,Long::sum);
+                    //get the current group size
+                    int groupSize = Math.min(n,count-start);
+
+                    //create a byte group with bytes copying from the start
+                    ByteGroup group = new ByteGroup(buffer, start, groupSize);
+
+                    //add it to the Map
+                    groupsFrequencies.merge(group, 1L, Long::sum);
+
+                    //go to the next group
+                    start += groupSize;
+                }
             }
         }
         return groupsFrequencies;
