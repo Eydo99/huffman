@@ -2,32 +2,63 @@ package huffman.codec;
 
 import huffman.codec.canonical.CanonicalHuffmanCodec;
 import huffman.codec.tree.TreeHuffmanCodec;
+import huffman.codec.hybrid.HybridHuffmanCodec;
 import huffman.model.ByteGroup;
 import huffman.model.CompressionPreparation;
 import huffman.model.HuffmanNode;
+import huffman.model.SmallGroupCodes;
 
 import huffman.bits.BitOutputStream;
 
 import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.PriorityQueue;
+import java.util.*;
+
+import static huffman.codec.SelectedArchiveFormat.*;
 
 public class HuffmanCompressor {
 
+    private static final int GROUP_READ_BLOCK_BYTES = 64 * 1024;
 
-    private static final HuffmanCodec TREE_CODEC = new TreeHuffmanCodec();
-    private static final HuffmanCodec CANONICAL_CODEC = new CanonicalHuffmanCodec();
+    //compress the file using the selected codec
+    public static void compressSelected(Path input, Path output, int n, HuffmanCodec codec) throws IOException {
 
-    public static void canonicalCompress(Path input, Path output, int n) throws IOException {
-        CANONICAL_CODEC.compress(input, output, n);
-    }
+        if (Files.exists(output) && Files.isSameFile(input, output)) {
+            throw new IOException("Input and output must be different files");
+        }
 
-    public static void compress(Path input, Path output, int n) throws IOException {
-        TREE_CODEC.compress(input, output, n);
+        //choose the compressor according to the codecId
+        int codecId =switch(codec){
+            case TreeHuffmanCodec tee->TREE_CODEC_ID;
+            case CanonicalHuffmanCodec canonical->CANONICAL_CODEC_ID;
+            case HybridHuffmanCodec hybrid->HYBRID_CODEC_ID;
+            default->throw new IllegalArgumentException("Unsupported archive codec");
+        };
+
+        //create a temp file to store the payload
+        Path payload = Files.createTempFile("huffman-payload-", ".hc");
+
+        try {
+
+            //compress the input file and store it in temp payload
+            codec.compress(input, payload, n);
+
+            //open the output file
+            try (var out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(output)))) {
+
+                //write the outer headers
+                out.writeInt(ARCHIVE_MAGIC);
+                out.writeByte(codecId);
+
+                //write the compressed input
+                Files.copy(payload, out);
+            }
+        } finally {
+
+            //delete the temp file
+            Files.deleteIfExists(payload);
+        }
     }
 
     public static void writeHeader(DataOutputStream out, long originalLength, int n) throws IOException {
@@ -43,6 +74,7 @@ public class HuffmanCompressor {
     public static CompressionPreparation prepareCompression(Path input, Path output, int n) throws IOException {
         if(n<=0)
             throw new IllegalArgumentException("Group size must be positive");
+
 
         if (Files.exists(output) && Files.isSameFile(input, output)) {
             throw new IOException("Input and output must be different files");
@@ -65,11 +97,17 @@ public class HuffmanCompressor {
     {
         if(n<=0) throw new IllegalArgumentException("Group size must be positive");
 
+        //for small groups use the array counter
+        if (n==1||n==2||n==3) {
+            return countSmallGroups(path, n);
+        }
+
         //create the dictionary that will store the frequencies for each group
         HashMap<ByteGroup,Long> groupsFrequencies=new HashMap<>();
 
         //create the buffer that will store the stream
-        byte[] buffer=new byte[n];
+        int bufferSize = (int) Math.min((long) n, Files.size(path));
+        byte[] buffer=new byte[bufferSize];
 
         try(var input=new BufferedInputStream(Files.newInputStream(path))) {
             int count;
@@ -84,6 +122,90 @@ public class HuffmanCompressor {
                 groupsFrequencies.merge(currentByteGroup,1L,Long::sum);
             }
         }
+        return groupsFrequencies;
+    }
+
+    //read a file,count different byte groups in it,return frequency for each group but just for small group sizes(1,2,3)
+    private static Map<ByteGroup, Long> countSmallGroups(Path path, int n) throws IOException
+    {
+
+        //the array counter that will store the frequency for the bytes
+        long[] counts=new long[1<<(8*n)];
+
+
+        //Choose a buffer size that fits whole groups.
+        int blockSize = alignedBlockSize(n);
+
+        //create the buffer that will store the stream
+        byte[] buffer = new byte[blockSize];
+
+        //variable that will store the final short group if exits
+        ByteGroup shortGroup = null;
+
+
+        //open the input file
+        try(var input=Files.newInputStream(path)) {
+            int count;
+
+            //continue until the file is completely read
+            while ((count=input.readNBytes(buffer,0,buffer.length))>0)
+            {
+
+                //Read a block and find where the last full group ends
+                int fullBytes=count-(count % n);
+
+                //Count each full group.
+                for (int start=0;start<fullBytes;start+=n)
+                {
+                    int index = packGroup(buffer, start, n);
+
+                    //increment the counter of that byte combination
+                    counts[index]++;
+                }
+
+                //there are leftover bytes
+                if (fullBytes < count) {
+
+                    //save them in the trailing short group
+                    byte[] tail = Arrays.copyOfRange(buffer, fullBytes, count);
+                    shortGroup = new ByteGroup(tail, tail.length);
+                }
+            }
+        }
+
+        //create the dictionary that will store the frequencies for each group
+        HashMap<ByteGroup,Long> groupsFrequencies=new HashMap<>();
+
+        //loop over the counts array
+        for(int i=0;i<counts.length;i++)
+        {
+            //skip the non-occured bytes
+            if(counts[i]==0)
+                continue;
+
+            //variable to store the bytes
+            byte[] groupBytes=new byte[n];
+
+            int packed = i;
+            for(int j=n-1;j>=0;j--)
+            {
+                //reverses the packing loop
+                groupBytes[j]=(byte) packed;
+                packed>>>=8;
+            }
+
+            //add the byte group to the map with its frequency
+            groupsFrequencies.put(new ByteGroup(groupBytes,groupBytes.length),counts[i]);
+        }
+
+        //if exist a trailing short group
+        if(shortGroup!=null)
+        {
+            //add it as a byte group to the map with frequency =1
+            groupsFrequencies.put(shortGroup, 1L);
+        }
+
+        //return the frequency map
         return groupsFrequencies;
     }
 
@@ -121,10 +243,18 @@ public class HuffmanCompressor {
     //take the input file,group length,prefix codes,and the bit output stream and write the code for each byte group into the output file
     public static void writePayload(Path input,int n,Map<ByteGroup,String> prefixCodes,BitOutputStream bits) throws IOException
     {
+        //use the optimized lookup for small group sizes
+        if(n==1||n==2||n==3)
+        {
+            writeSmallGroupPayload(input,n,prefixCodes,bits);
+            return;
+        }
+
         //Open a new BufferedInputStream on input
         try(BufferedInputStream source=new BufferedInputStream((Files.newInputStream(input))))
         {
-            byte[] buffer=new byte[n];
+            int bufferSize = (int) Math.min((long) n, Files.size(input));
+            byte[] buffer=new byte[bufferSize];
             int count;
 
             //continue until the file is completely read
@@ -137,14 +267,122 @@ public class HuffmanCompressor {
                 //get the prefix code for that group
                 String prefixCode=prefixCodes.get((currentByteGroup));
 
-                //write each character of the code as a bit
-                for(int i=0;i<prefixCode.length();i++)
-                {
-                    int bit= prefixCode.charAt(i)-'0';
-                    bits.writeBit(bit);
-                }
+                //write the code into the output
+                writeCode(bits, prefixCode);
             }
 
+        }
+    }
+
+    //method that writes the payload using array lookups instead of hashmaps for small group sizes(1,2,3)
+    private static void writeSmallGroupPayload(Path input, int n, Map<ByteGroup, String> prefixCodes, BitOutputStream bits) throws IOException
+    {
+        //get the lookup table for prefix codes of full groups and short group
+        SmallGroupCodes codes = buildSmallGroupCodes(prefixCodes, n);
+        String[] table = codes.fullGroupCodes();
+        String shortGroupCode = codes.shortGroupCode();
+
+        //Choose a buffer size that fits whole groups.
+        int blockSize = alignedBlockSize(n);
+
+        //create the buffer that will store the stream
+        byte[] buffer = new byte[blockSize];
+
+        //open the input file
+        try(var source=Files.newInputStream(input)) {
+
+            int count;
+
+            //continue until the file is completely read
+            while ((count=source.readNBytes(buffer, 0, buffer.length)) > 0) {
+
+                //Read a block and find where the last full group ends
+                int fullBytes = count - (count % n);
+
+                //loop over the full groups
+                for (int start = 0; start < fullBytes; start += n) {
+
+                    //get the index where the code is stored for that group
+                    int index = packGroup(buffer, start, n);
+
+                    //get the code stored at that index
+                    String prefixCode = table[index];
+
+                    if (prefixCode == null) {
+                        throw new IOException("Missing Huffman code for a full group");
+                    }
+
+                    //write the code into the output
+                    writeCode(bits, prefixCode);
+                }
+
+                //see if a short group exists or not
+                if (fullBytes<count) {
+
+                    if (shortGroupCode==null) {
+                        throw new IOException("Missing Huffman code for the short final group");
+                    }
+
+                    //write the code into the output
+                    writeCode(bits, shortGroupCode);
+                }
+            }
+        }
+    }
+
+    //Build the full-group table and save any short final group’s code.
+    private static SmallGroupCodes buildSmallGroupCodes(Map<ByteGroup, String> prefixCodes, int n) {
+
+        //the table to store the codes for indexes
+        String[] table = new String[1 << (8 * n)];
+
+        //var to store the code for short group if exist
+        String shortGroupCode = null;
+
+        //loop over groups
+        for (Map.Entry<ByteGroup, String> entry : prefixCodes.entrySet()) {
+
+            //get the key's bytes
+            byte[] groupBytes = entry.getKey().getBytes();
+
+            //full group
+            if (groupBytes.length == n) {
+
+                //store at the index equivalent for that group its code
+                table[packGroup(groupBytes, 0, n)] = entry.getValue();
+
+                //short group
+            } else if (shortGroupCode == null) {
+
+                //store its code
+                shortGroupCode = entry.getValue();
+            }
+        }
+
+        return new SmallGroupCodes(table, shortGroupCode);
+    }
+
+    //method that calculates the block size for the buffer 
+    private static int alignedBlockSize(int n) {
+        return (GROUP_READ_BLOCK_BYTES / n) * n;
+    }
+
+    //take an array of bytes,how much bytes to read,where to start and return the index for that group
+    private static int packGroup(byte[] bytes, int offset, int length) {
+
+        int index = 0;
+
+        for (int j = 0; j < length; j++) {
+            //Shift the packed bytes left to make room for the next byte.
+            index = (index << 8) | (bytes[offset + j] & 0xFF);
+        }
+        return index;
+    }
+
+    //Write each character of the code as a bit.
+    private static void writeCode(BitOutputStream bits, String code) throws IOException {
+        for (int i = 0; i < code.length(); i++) {
+            bits.writeBit(code.charAt(i) - '0');
         }
     }
 }

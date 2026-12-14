@@ -1,5 +1,8 @@
+import huffman.codec.HuffmanCompressor;
+import huffman.codec.HuffmanDecompressor;
 import huffman.codec.HuffmanCodec;
-import huffman.codec.tree.TreeHuffmanCodec;
+import huffman.codec.canonical.CanonicalHuffmanCodec;
+import huffman.codec.hybrid.HybridHuffmanCodec;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -7,7 +10,8 @@ import java.nio.file.Path;
 import java.util.regex.Pattern;
 
 public class HuffmanMain {
-    private static final HuffmanCodec CODEC = new TreeHuffmanCodec();
+    private static final long MAX_HYBRID_GROUPS = 12000000L;
+    private static final long MAX_HYBRID_INPUT_BYTES = 16L * 1024 * 1024;
 
     public static void main(String[] args) throws IOException {
 
@@ -83,7 +87,8 @@ public class HuffmanMain {
         long start=System.nanoTime();
 
         //compress the file
-        CODEC.compress(inputFile,outputFile,n);
+        HuffmanCodec codec = chooseCodec(inputFile, n);
+        HuffmanCompressor.compressSelected(inputFile, outputFile, n, codec);
 
         //record the elapsed time
         double elapsedMs=(System.nanoTime()-start)/1000000.0;
@@ -139,13 +144,32 @@ public class HuffmanMain {
         long start=System.nanoTime();
 
         //compress the file
-        CODEC.decompress(inputFile,outputFile);
+        HuffmanDecompressor.decompressSelected(inputFile,outputFile);
 
         //record the elapsed time
         double elapsedMs=(System.nanoTime()-start)/1000000.0;
 
         //print the compression time
         System.out.printf("Decompression time: %.2f ms%n", elapsedMs);
-
     }
+
+    //choose the coded according to the number of groups
+    private static HuffmanCodec chooseCodec(Path input, int n) throws IOException {
+
+        //get the size of the file
+        long bytes = Files.size(input);
+
+        //calculate the number of groups
+        long groups = bytes / n + (bytes % n == 0 ? 0 : 1);
+
+        //if group numbers below the cutoff then use the hybrid codec
+        if (bytes<=MAX_HYBRID_INPUT_BYTES && groups <= MAX_HYBRID_GROUPS) {
+            return new HybridHuffmanCodec();
+        }
+
+        //group numbers up the cutoff then use the canonical codec
+        return new CanonicalHuffmanCodec();
+    }
+
+
 }
