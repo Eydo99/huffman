@@ -9,6 +9,10 @@ public class BitOutputStream {
     //destination for the packed bytes
     private final OutputStream stream;
 
+    //Batch completed bytes before writing them to the destination.(64kb)
+    private final byte[] completedBytes=new byte[64*1024];
+    private int completedCount;
+
     //hold the current bits collected so far
     private int currentByte;
 
@@ -32,8 +36,8 @@ public class BitOutputStream {
         //if a full byte is complete
         if(bitCount==8)
         {
-            //write the byte to the output
-            stream.write(this.currentByte);
+            //buffer the completed byte
+            writeCompletedByte(this.currentByte);
 
             //reset the byte and the counter
             this.currentByte=0;
@@ -41,7 +45,7 @@ public class BitOutputStream {
         }
     }
 
-    //method that write more than one bit a time and less than one byte
+    //write up to 56 packed bits in order
     public void writeBits(long value, int length) throws IOException {
 
         //append the new code to the bits already in currentByte
@@ -53,9 +57,9 @@ public class BitOutputStream {
         //if we have any complete bytes
         while (pendingCount>=8) {
 
-            //write those bytes to the output file until remaining less than byte
+            //buffer each completed byte
             pendingCount-=8;
-            stream.write((int)(pending>>>pendingCount));
+            writeCompletedByte((int)(pending>>>pendingCount));
         }
 
         //keep any leftover  bits for the next call or finish()
@@ -63,22 +67,45 @@ public class BitOutputStream {
         bitCount=pendingCount;
     }
 
-    //write the remaining bits in current byte after finishing the whole file
-    public void finish() throws IOException
-    {
+    //takes a completed byte and adds it to a buffer that saves bytes and write it at one time
+    private void writeCompletedByte(int value) throws IOException {
 
-        //if no bits remaining then do nothing
-        if (bitCount==0) return;
+        //save the completed byte into the buffer
+        completedBytes[completedCount++] = (byte) value;
 
-        //shift the remaining bits by the offset so we have trailing zeros at right
-        this.currentByte=(this.currentByte << (8-bitCount));
+        //if the buffer is full write it to the stream and flush it
+        if (completedCount == completedBytes.length) {
+            flushCompletedBytes();
+        }
+    }
 
-        //write the current byte into its destination
-        stream.write(this.currentByte);
+    //write the buffer into the output stream and reset the buffer
+    private void flushCompletedBytes() throws IOException {
 
-        //reset everything
-        this.currentByte=0;
-        this.bitCount=0;
+        if (completedCount > 0) {
+
+            //write the entire batch
+            stream.write(completedBytes, 0, completedCount);
+
+            //reset the counter
+            completedCount = 0;
+        }
+    }
+
+    //Pad any partial byte and write all remaining completed bytes.
+    public void finish() throws IOException {
+        if (bitCount!=0) {
+
+            //if a partial byte exist pad it and add it to the buffer
+            writeCompletedByte(currentByte<<(8-bitCount));
+
+            //reset everything
+            currentByte = 0;
+            bitCount = 0;
+        }
+
+        //flush the remaining completed byte in the buffer even if there's no partial bytes
+        flushCompletedBytes();
     }
 
     //write a whole byte into the output stream

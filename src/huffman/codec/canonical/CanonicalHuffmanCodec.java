@@ -98,31 +98,49 @@ public final class CanonicalHuffmanCodec implements HuffmanCodec {
             //open the output file which we are going to write in it
             try(var destination=new BufferedOutputStream(Files.newOutputStream(output)))
             {
-
-                //track the bytes written till now
+                //count decoded bytes including bytes still waiting in the output buffer.
                 long bytesWritten=0;
 
-                //write as long as we don't exceed the original file length
-                while(bytesWritten < originalFileLength) {
+                //the buffer where we are going to accumulate the bytes instead of writing them one by one
+                byte[] outputBuffer=new byte[64*1024];
 
-                    //get the current group decoded from the payload
-                    ByteGroup currentGroup=CanonicalHuffman.decodeGroup(root,bits);
+                //bytes inside the buffer
+                int bufferedBytes=0;
 
-                    //read the group bytes inside the leaf
-                    byte[] readBytes = currentGroup.getBytes();
+                //continue till writing the whole file
+                while (bytesWritten<originalFileLength) {
 
-                    //check that the remaining length can take the current bytes and that a short group appears only at the end
-                    long expectedGroupLength=Math.min(n,originalFileLength-bytesWritten);
-                    if (readBytes.length!=expectedGroupLength) {
+                    //get the current byte group
+                    ByteGroup group=CanonicalHuffman.decodeGroup(root,bits);
+
+                    //get the length of bytes inside it
+                    int length=group.length();
+
+                    //only the final group may be shorter than n.
+                    if (length!=Math.min(n,originalFileLength-bytesWritten)) {
                         throw new IOException("Unexpected decoded group length");
                     }
 
-                    //write the group bytes into the output file
-                    destination.write(readBytes);
+                    //write the buffered bytes before adding a group that will not fit.
+                    if (length>outputBuffer.length-bufferedBytes) {
+                        destination.write(outputBuffer,0,bufferedBytes);
+                        bufferedBytes=0;
+                    }
 
-                    //add the current group bytes to the written bytes
-                    bytesWritten+=readBytes.length;
+                    //write oversized groups directly
+                    if (length>outputBuffer.length) {
+                        group.writeTo(destination);
+                    }
+                    //Append the rest to the reusable buffer.
+                    else {
+                        group.copyTo(outputBuffer,bufferedBytes);
+                        bufferedBytes+=length;
+                    }
+                    bytesWritten+=length;
                 }
+
+                //write any decoded bytes that are still buffered at the end.
+                destination.write(outputBuffer, 0, bufferedBytes);
 
             }
 

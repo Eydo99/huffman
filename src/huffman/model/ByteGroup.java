@@ -39,4 +39,25 @@ public class ByteGroup {
     public byte[] getBytes() {
         return Arrays.copyOf(this.bytes,bytes.length);
     }
+
+
+    //check the length of the byte group without needing to copy it
+    public int length() {
+        return bytes.length;
+    }
+
+
+    //Copies the group’s bytes into an existing array
+    public void copyTo(byte[] destination, int offset) {
+
+        //append the group to the reusable output buffer
+        System.arraycopy(bytes, 0, destination, offset, bytes.length);
+    }
+
+    //Write the stored bytes directly to an output stream.
+    //Handle a single group that is larger than the output buffer.
+    public void writeTo(java.io.OutputStream destination) throws java.io.IOException {
+        destination.write(bytes);
+    }
+
 }
