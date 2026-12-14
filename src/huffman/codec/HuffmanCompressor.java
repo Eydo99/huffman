@@ -3,11 +3,7 @@ package huffman.codec;
 import huffman.codec.canonical.CanonicalHuffmanCodec;
 import huffman.codec.tree.TreeHuffmanCodec;
 import huffman.codec.hybrid.HybridHuffmanCodec;
-import huffman.model.ByteGroup;
-import huffman.model.CompressionPreparation;
-import huffman.model.HuffmanNode;
-import huffman.model.SmallGroupCodes;
-
+import huffman.model.*;
 import huffman.bits.BitOutputStream;
 
 import java.io.*;
@@ -293,6 +289,9 @@ public class HuffmanCompressor {
         String[] table = codes.fullGroupCodes();
         String shortGroupCode = codes.shortGroupCode();
 
+        //get the packed arrays of values and lengths for valid codes in table
+        PackedCodes packed=buildPackedCodes(table);
+
         //Choose a buffer size that fits whole groups.
         int blockSize = alignedBlockSize(n);
 
@@ -323,8 +322,18 @@ public class HuffmanCompressor {
                         throw new IOException("Missing Huffman code for a full group");
                     }
 
-                    //write the code into the output
-                    writeCode(bits, prefixCode);
+                    //get the length for the code at that index
+                    int length=packed.lengths()[index];
+
+                    //if code exists in the packed codes write it packed
+                    if (length>0) {
+                        bits.writeBits(packed.values()[index], length);
+                    }
+
+                    //if code doesn't exist or longer than 656 bits write bit by bit
+                    else {
+                        writeCode(bits, prefixCode);
+                    }
                 }
 
                 //see if a short group exists or not
@@ -395,5 +404,44 @@ public class HuffmanCompressor {
         for (int i = 0; i < code.length(); i++) {
             bits.writeBit(code.charAt(i) - '0');
         }
+    }
+
+    //method that takes the table lookup for codes and convert it to 2 arrays of values and lengths
+    private static PackedCodes buildPackedCodes(String[] table)
+    {
+        //array to store the values of codes
+        long[] packedCodes=new long[table.length];
+
+        //array to store the lengths of those codes
+        byte[] packedLengths=new byte[table.length];
+
+            //visit each slot in the lookup table
+            for (int index=0;index<table.length;index++) {
+
+                //get the code in that slot
+                String code=table[index];
+
+                //if no code in that slot or the length is bigger than 56 bits supported by the writeBits skip
+                if (code==null||code.length()>56) {
+                    continue;
+                }
+
+                long value=0;
+
+                //read the code from left to right
+                for (int i=0;i<code.length();i++) {
+
+                    //accumulate the bits in value one by one
+                    value=(value << 1)|(code.charAt(i) - '0');
+                }
+
+                //store the value of the code
+                packedCodes[index]=value;
+
+                //store the length of code corresponding to that index
+                packedLengths[index]=(byte)code.length();
+        }
+
+            return new PackedCodes(packedCodes,packedLengths);
     }
 }

@@ -41,6 +41,28 @@ public class BitOutputStream {
         }
     }
 
+    //method that write more than one bit a time and less than one byte
+    public void writeBits(long value, int length) throws IOException {
+
+        //append the new code to the bits already in currentByte
+        long pending=((long)currentByte<<length)|value;
+
+        //check the number of bits inside pendingCount
+        int pendingCount=bitCount+length;
+
+        //if we have any complete bytes
+        while (pendingCount>=8) {
+
+            //write those bytes to the output file until remaining less than byte
+            pendingCount-=8;
+            stream.write((int)(pending>>>pendingCount));
+        }
+
+        //keep any leftover  bits for the next call or finish()
+        currentByte=(int) pending&((1<<pendingCount)-1);
+        bitCount=pendingCount;
+    }
+
     //write the remaining bits in current byte after finishing the whole file
     public void finish() throws IOException
     {
